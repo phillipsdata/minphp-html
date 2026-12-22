@@ -219,23 +219,74 @@ class Html
      */
     public function hyperlink($content)
     {
-        $pattern = array();
-        $replacement = array();
+        // Lists of content are converted individually
+        if (is_array($content)) {
+            $results = array();
+            foreach ($content as $key => $value) {
+                // Content that could not be converted is omitted, as preg_replace() does
+                $result = $this->hyperlinkText($value);
+                if ($result !== null) {
+                    $results[$key] = $result;
+                }
+            }
+
+            return $results;
+        }
+
+        return $this->hyperlinkText($content);
+    }
+
+    /**
+     * Converts hyperlinks found in a single string into HTML
+     *
+     * @param string $content Content containing hyperlinks
+     * @return string The content with hyperlinks as HTML, or null on error
+     * @see Html::hyperlink()
+     */
+    private function hyperlinkText($content)
+    {
+        // Each pattern captures the text before the link, the link, and the text after the link
+        $links = array();
 
         // Convert email addresses to links
-        $pattern[] = "/[a-zA-Z0-9!#$%\*\/?\|^\{\}`~&'\+=_.-]+@[a-zA-Z0-9.-]+\.[a-zA-Z0-9]{2,10}/";
-        $replacement[] = "<a href=\"mailto:\\0\">\\0</a>";
+        $links["/()([a-zA-Z0-9!#$%\*\/?\|^\{\}`~&'\+=_.-]+@[a-zA-Z0-9.-]+\.[a-zA-Z0-9]{2,10})()/"]
+            = '<a href="mailto:%1$s">%1$s</a>';
 
         // Convert links where http is specified, into links
-        $pattern[] = "/(https?:\/\/)(w{0,3}[\.]{0,1}[a-zA-Z0-9.-]+\.[a-zA-Z0-9]{2,10})"
-            . "(.*)([!-\/:-@]+\s|[!-\/:-@]+$|\s|$)/iU";
-        $replacement[] = "<a href=\"\\1\\2\\3\" target=\"_blank\">\\1\\2\\3</a>\\4";
+        $links["/()(https?:\/\/w{0,3}[\.]{0,1}[a-zA-Z0-9.-]+\.[a-zA-Z0-9]{2,10}"
+            . "[^\s<>\"'`]*)([!-\/:-@]+\s|[!-\/:-@]+$|\s|$)/iU"] = '<a href="%1$s" target="_blank">%1$s</a>';
 
         // Convert links where http is not specified, into links
-        $pattern[] = "/([^http:\/\/]|[^https:\/\/]|^)(www.[a-zA-Z0-9.-]+\.[a-zA-Z0-9]{2,10})"
-            . "(.*)([!-\/:-@]+\s|[!-\/:-@]+$|\s|$)/iU";
-        $replacement[] = "\\1<a href=\"http://\\2\\3\" target=\"_blank\">\\2\\3</a>\\4";
+        $links["/([^http:\/\/]|[^https:\/\/]|^)(www.[a-zA-Z0-9.-]+\.[a-zA-Z0-9]{2,10}"
+            . "[^\s<>\"'`]*)([!-\/:-@]+\s|[!-\/:-@]+$|\s|$)/iU"] = '<a href="http://%1$s" target="_blank">%1$s</a>';
 
-        return preg_replace($pattern, $replacement, $content);
+        // Segments alternate between plain text and generated HTML. Only the plain text is searched for links, since
+        // a link found within the HTML generated for another would break out of its href attribute
+        $segments = array((string) $content);
+        foreach ($links as $pattern => $html) {
+            $result = array();
+            foreach ($segments as $i => $segment) {
+                if ($i % 2 === 1) {
+                    $result[] = $segment;
+                    continue;
+                }
+
+                $parts = preg_split($pattern, $segment, -1, PREG_SPLIT_DELIM_CAPTURE);
+                if ($parts === false || preg_last_error() !== PREG_NO_ERROR) {
+                    return null;
+                }
+
+                $text = $parts[0];
+                for ($j = 1; $j < count($parts); $j += 4) {
+                    $result[] = $text . $parts[$j];
+                    $result[] = sprintf($html, $parts[$j + 1]);
+                    $text = $parts[$j + 2] . $parts[$j + 3];
+                }
+                $result[] = $text;
+            }
+            $segments = $result;
+        }
+
+        return implode('', $segments);
     }
 }
