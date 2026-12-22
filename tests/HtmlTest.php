@@ -57,6 +57,54 @@ class HtmlTest extends PHPUnit_Framework_TestCase
     }
 
     /**
+     * @covers ::hyperlink
+     * @covers ::hyperlinkText
+     * @dataProvider hyperlinkDataProvider
+     */
+    public function testHyperlink($content, $result)
+    {
+        $this->assertSame($result, $this->getHtml()->hyperlink($content));
+    }
+
+    /**
+     * Data Provider for ::testHyperlink
+     */
+    public function hyperlinkDataProvider()
+    {
+        $html = $this->getHtml();
+        $payload = 'x.wwwa.b.cc/onmouseover=alert`1`//@y.com';
+        $email = '<a href="mailto:joe@example.com">joe@example.com</a>';
+        $url = '<a href="http://example.com" target="_blank">http://example.com</a>';
+        $www = '<a href="http://www.example.com" target="_blank">www.example.com</a>';
+        $path = 'https://example.com/a/b.html?x=1&amp;y=2#top';
+
+        return array(
+            array(null, ''),
+            array('', ''),
+            array('No links here.', 'No links here.'),
+            array('joe@example.com', $email),
+            array('Email joe@example.com.', 'Email ' . $email . '.'),
+            array('http://example.com', $url),
+            array('www.example.com', $www),
+            array($path, '<a href="' . $path . '" target="_blank">' . $path . '</a>'),
+            array('Visit http://example.com.', 'Visit ' . $url . '.'),
+            array('(http://example.com), or www.example.com!', '(' . $url . '), or ' . $www . '!'),
+            array("joe@example.com http://example.com\nwww.example.com", $email . ' ' . $url . "\n" . $www),
+            array(array('a' => 'joe@example.com', 'b' => null), array('a' => $email, 'b' => '')),
+            // Generated links are not searched for other links
+            array($payload, '<a href="mailto:' . $payload . '">' . $payload . '</a>'),
+            array($html->safe($payload), '<a href="mailto:' . $payload . '">' . $payload . '</a>'),
+            array('joe@www.example.com', '<a href="mailto:joe@www.example.com">joe@www.example.com</a>'),
+            array('www.example.com:joe@example.com', $www . ':' . $email),
+            array('joe@example.com:www.example.com', $email . ':www.example.com'),
+            array(
+                'http://example.com/www.example.com',
+                '<a href="http://example.com/www.example.com" target="_blank">http://example.com/www.example.com</a>'
+            ),
+        );
+    }
+
+    /**
      * @return Html
      */
     private function getHtml()
